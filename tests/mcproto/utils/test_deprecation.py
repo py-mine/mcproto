@@ -81,3 +81,37 @@ def test_deprecation_decorator(monkeypatch: pytest.MonkeyPatch):
     assert len(w) == 1
     assert issubclass(w[0].category, DeprecationWarning)
     assert "func" in str(w[0].message)
+
+
+def test_deprecation_decorator_custom_warning(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Check the warning details and keyword arguments of a decorated call."""
+    _patch_project_version(monkeypatch, "1.0.0")
+
+    @deprecated(
+        removal_version="2.0.0",
+        display_name="old API",
+        replacement="new_api",
+        extra_msg="See the migration guide",
+    )
+    def func(value: int, *, offset: int) -> int:
+        return value + offset
+
+    with pytest.warns(DeprecationWarning, match="old API") as recorded:
+        assert func(5, offset=2) == 7
+
+    assert len(recorded) == 1
+    assert str(recorded[0].message) == (
+        "'old API' is deprecated and scheduled for removal in 2.0.0, use 'new_api' instead. (See the migration guide)"
+    )
+
+
+def test_deprecation_decorator_blocks_call_at_removal_version(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Check that the wrapped function stops running at the removal version."""
+    _patch_project_version(monkeypatch, "2.0.0")
+
+    @deprecated(removal_version="2.0.0")
+    def func() -> None:
+        pytest.fail("The decorated function ran at its removal version")
+
+    with pytest.raises(DeprecationWarning, match=r"'[^']*func' is passed its removal version \(2\.0\.0\)"):
+        func()
